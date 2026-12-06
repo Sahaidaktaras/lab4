@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>SportComplex Microservices Dashboard (ЛР №3)</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+        .container { max-width: 1050px; margin: 0 auto; }
+        h1 { color: #38bdf8; margin-bottom: 6px; }
+        .subtitle { color: #94a3b8; margin-bottom: 24px; }
+        .grid { display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; }
+        h2 { margin-top: 0; font-size: 18px; color: #e2e8f0; border-bottom: 1px solid #334155; padding-bottom: 10px; }
+        label { display: block; margin-top: 10px; font-size: 13px; color: #94a3b8; }
+        input, select { width: 100%; padding: 9px; margin-top: 4px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box; }
+        button { cursor: pointer; border: none; border-radius: 6px; padding: 10px 14px; font-weight: 600; color: #fff; margin-top: 12px; transition: 0.2s; }
+        .btn-primary { background: #0284c7; width: 100%; }
+        .btn-primary:hover { background: #0369a1; }
+        .btn-classic { background: #eab308; color: #0f172a; margin-right: 6px; }
+        .btn-event { background: #10b981; }
+        .sub-item { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        .ACTIVE { background: #065f46; color: #6ee7b7; }
+        .EXPIRED { background: #7f1d1d; color: #fca5a5; }
+        .log-box { background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-top: 20px; font-family: monospace; font-size: 13px; max-height: 220px; overflow-y: auto; }
+        .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; background: #450a0a; padding: 10px; border-radius: 6px; border: 1px solid #dc2626; }
+        .checkbox-row input { width: auto; margin: 0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🏋️ Система обліку спорткомплексу — Microservices UI</h1>
+    <div class="subtitle">Лабораторна робота №3 | Порівняння Classic REST та Event-Driven (RabbitMQ) + OpenTelemetry Jaeger</div>
+
+    <div class="grid">
+        <div class="card">
+            <h2>1. Оформити новий абонемент</h2>
+            <label>Ім'я та прізвище клієнта</label>
+            <input type="text" id="clientName" value="Тарас Сагайдак">
+            <label>Тарифний пакет</label>
+            <select id="passType">
+                <option value="Full Gym + Pool">Full Gym + Pool</option>
+                <option value="Standard Gym">Standard Gym</option>
+                <option value="SPA & Relax">SPA & Relax</option>
+            </select>
+            <label>Кількість тренувань</label>
+            <input type="number" id="visits" value="2" min="1">
+            <button class="btn-primary" onclick="createSubscription()">Купити абонемент</button>
+
+            <div class="checkbox-row">
+                <input type="checkbox" id="simulateFailure">
+                <label for="simulateFailure" style="margin:0; color:#fca5a5; font-weight:bold;">
+                    💥 Імітувати збій сервісу СКУД (для тесту помилки в Jaeger)
+                </label>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>2. Активні абонементи та Термінал Турнікета СКУД</h2>
+            <div id="subsList">Завантаження...</div>
+        </div>
+    </div>
+
+    <div class="log-box" id="logBox">
+        <div>[СИСТЕМА] Панель готова. Відкрийте Jaeger UI на <a href="http://localhost:16686" target="_blank" style="color:#38bdf8">http://localhost:16686</a> та Swagger на <a href="/swagger" target="_blank" style="color:#38bdf8">/swagger</a></div>
+    </div>
+</div>
+
+<script>
+    function log(msg, isError = false) {
+        const box = document.getElementById('logBox');
+        const div = document.createElement('div');
+        div.style.color = isError ? '#f87171' : '#a7f3d0';
+        div.style.marginTop = '6px';
+        div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+        box.prepend(div);
+    }
+
+    async function loadSubscriptions() {
+        const res = await fetch('/api/Subscriptions');
+        const data = await res.json();
+        const container = document.getElementById('subsList');
+        if (data.length === 0) {
+            container.innerHTML = '<p style="color:#64748b">Немає створених абонементів. Створіть перший ліворуч.</p>';
+            return;
+        }
+        container.innerHTML = data.map(s => `
+            <div class="sub-item">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong>👤 ${s.clientName} (${s.passType})</strong>
+                    <span class="badge ${s.status}">${s.status}</span>
+                </div>
+                <div style="font-size:13px; color:#94a3b8; margin: 6px 0;">
+                    ID: ${s.id} | Залишок тренувань: <strong style="color:#fff">${s.remainingVisits}</strong>
+                </div>
+                <div>
+                    <button class="btn-classic" onclick="deduct('${s.id}', 'classic')">
+                        🐢 Прохід: Класичний HTTP (Sync)
+                    </button>
+                    <button class="btn-event" onclick="deduct('${s.id}', 'event')">
+                        ⚡ Прохід: Event-Driven (RabbitMQ)
+                    </button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    async function createSubscription() {
+        const body = {
+            clientId: crypto.randomUUID(),
+            clientName: document.getElementById('clientName').value,
+            passType: document.getElementById('passType').value,
+            visits: parseInt(document.getElementById('visits').value),
+            daysValid: 30
+        };
+        const res = await fetch('/api/Subscriptions/purchase', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        log(`Створено абонемент ID: ${data.subscriptionId} для ${body.clientName}`);
+        loadSubscriptions();
+    }
+
+    async function deduct(id, mode) {
+        const fail = document.getElementById('simulateFailure').checked;
+        const endpoint = mode === 'classic'
+            ? `/api/Subscriptions/${id}/deduct-classic?zone=GYM&simulateFailure=${fail}`
+            : `/api/Subscriptions/${id}/deduct-event?zone=GYM&simulateFailure=${fail}`;
+
+        const res = await fetch(endpoint, { method: 'POST' });
+        const data = await res.json();
+
+        if (!res.ok) {
+            log(`ПОМИЛКА (${mode.toUpperCase()}): ${data.error}`, true);
+        } else {
+            log(`[${data.mode}] Час відповіді: ${data.latencyMs} мс | Залишок: ${data.remainingVisits} | ${data.message}`);
+        }
+        loadSubscriptions();
+    }
+
+    loadSubscriptions();
+</script>
+</body>
+</html>
