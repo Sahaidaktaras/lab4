@@ -47,16 +47,16 @@ public class SubscriptionsController : ControllerBase
         aggregate.Purchase(id, dto.ClientId, dto.ClientName, dto.PassType, dto.Visits, dto.DaysValid);
         SaveAndPublish(id, aggregate);
 
-        return Ok(new { SubscriptionId = id, Message = "Абонемент успішно створено" });
+        return Ok(new { SubscriptionId = id, Message = "РђР±РѕРЅРµРјРµРЅС‚ СѓСЃРїС–С€РЅРѕ СЃС‚РІРѕСЂРµРЅРѕ" });
     }
 
-    // СПОСІБ 1: Класична синхронна мікросервісна взаємодія (HTTP -> HTTP)
+    // РЎРџРћРЎР†Р‘ 1: РљР»Р°СЃРёС‡РЅР° СЃРёРЅС…СЂРѕРЅРЅР° РјС–РєСЂРѕСЃРµСЂРІС–СЃРЅР° РІР·Р°С”РјРѕРґС–СЏ (HTTP -> HTTP)
     [HttpPost("{id:guid}/deduct-classic")]
     public async Task<IActionResult> DeductClassic(Guid id, [FromQuery] string zone = "GYM", [FromQuery] bool simulateFailure = false)
     {
         var sw = Stopwatch.StartNew();
         if (!EventStore.TryGetValue(id, out var history))
-            return NotFound(new { Error = "Абонемент не знайдено!" });
+            return NotFound(new { Error = "РђР±РѕРЅРµРјРµРЅС‚ РЅРµ Р·РЅР°Р№РґРµРЅРѕ!" });
 
         var aggregate = new GymSubscriptionAggregate(history);
         try
@@ -65,21 +65,21 @@ public class SubscriptionsController : ControllerBase
 
             var httpClient = _httpClientFactory.CreateClient();
 
-            // 1. Синхронний виклик мікросервісу СКУД (AccessControl.API)
-            var accessResponse = await httpClient.PostAsJsonAsync("http://localhost:5107/api/turnstile/process-entry",
+            // 1. РЎРёРЅС…СЂРѕРЅРЅРёР№ РІРёРєР»РёРє РјС–РєСЂРѕСЃРµСЂРІС–СЃСѓ РЎРљРЈР” (AccessControl.API)
+            var accessResponse = await httpClient.PostAsJsonAsync((Environment.GetEnvironmentVariable("Services__AccessControlUrl") ?? "http://localhost:5107") + "/api/turnstile/process-entry",
                 new TurnstileAccessRequest(id, zone, aggregate.RemainingVisits, aggregate.IsExpired, simulateFailure));
 
             if (!accessResponse.IsSuccessStatusCode)
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error, "AccessControl Service Failure");
-                return StatusCode(500, new { Error = "Помилка СКУД сервісу! Прохід заблоковано (Каскадний збій у класичному підході)." });
+                return StatusCode(500, new { Error = "РџРѕРјРёР»РєР° РЎРљРЈР” СЃРµСЂРІС–СЃСѓ! РџСЂРѕС…С–Рґ Р·Р°Р±Р»РѕРєРѕРІР°РЅРѕ (РљР°СЃРєР°РґРЅРёР№ Р·Р±С–Р№ Сѓ РєР»Р°СЃРёС‡РЅРѕРјСѓ РїС–РґС…РѕРґС–)." });
             }
 
-            // 2. Синхронний виклик мікросервісу Сповіщень (Notification.API)
-            await httpClient.PostAsJsonAsync("http://localhost:5108/api/notifications/send",
-                new NotificationRequest(id, $"Клієнт пройшов у зону {zone}. Залишок: {aggregate.RemainingVisits}", "CLASSIC_REST"));
+            // 2. РЎРёРЅС…СЂРѕРЅРЅРёР№ РІРёРєР»РёРє РјС–РєСЂРѕСЃРµСЂРІС–СЃСѓ РЎРїРѕРІС–С‰РµРЅСЊ (Notification.API)
+            await httpClient.PostAsJsonAsync((Environment.GetEnvironmentVariable("Services__NotificationUrl") ?? "http://localhost:5108") + "/api/notifications/send",
+                new NotificationRequest(id, $"РљР»С–С”РЅС‚ РїСЂРѕР№С€РѕРІ Сѓ Р·РѕРЅСѓ {zone}. Р—Р°Р»РёС€РѕРє: {aggregate.RemainingVisits}", "CLASSIC_REST"));
 
-            // Зберігаємо події локально після успіху всіх синхронних викликів
+            // Р—Р±РµСЂС–РіР°С”РјРѕ РїРѕРґС–С— Р»РѕРєР°Р»СЊРЅРѕ РїС–СЃР»СЏ СѓСЃРїС–С…Сѓ РІСЃС–С… СЃРёРЅС…СЂРѕРЅРЅРёС… РІРёРєР»РёРєС–РІ
             if (!EventStore.ContainsKey(id)) EventStore[id] = new List<IEvent>();
             EventStore[id].AddRange(aggregate.UncommittedEvents);
             aggregate.UncommittedEvents.Clear();
@@ -91,7 +91,7 @@ public class SubscriptionsController : ControllerBase
                 LatencyMs = sw.ElapsedMilliseconds,
                 RemainingVisits = aggregate.RemainingVisits,
                 Status = aggregate.IsExpired ? "EXPIRED" : "ACTIVE",
-                Message = "Синхронний прохід успішно виконано всіма сервісами"
+                Message = "РЎРёРЅС…СЂРѕРЅРЅРёР№ РїСЂРѕС…С–Рґ СѓСЃРїС–С€РЅРѕ РІРёРєРѕРЅР°РЅРѕ РІСЃС–РјР° СЃРµСЂРІС–СЃР°РјРё"
             });
         }
         catch (Exception ex)
@@ -101,13 +101,13 @@ public class SubscriptionsController : ControllerBase
         }
     }
 
-    // СПОСІБ 2: Подієво-орієнтована мікросервісна взаємодія (Event-Driven / RabbitMQ)
+    // РЎРџРћРЎР†Р‘ 2: РџРѕРґС–С”РІРѕ-РѕСЂС–С”РЅС‚РѕРІР°РЅР° РјС–РєСЂРѕСЃРµСЂРІС–СЃРЅР° РІР·Р°С”РјРѕРґС–СЏ (Event-Driven / RabbitMQ)
     [HttpPost("{id:guid}/deduct-event")]
     public IActionResult DeductEventDriven(Guid id, [FromQuery] string zone = "GYM", [FromQuery] bool simulateFailure = false)
     {
         var sw = Stopwatch.StartNew();
         if (!EventStore.TryGetValue(id, out var history))
-            return NotFound(new { Error = "Абонемент не знайдено!" });
+            return NotFound(new { Error = "РђР±РѕРЅРµРјРµРЅС‚ РЅРµ Р·РЅР°Р№РґРµРЅРѕ!" });
 
         var aggregate = new GymSubscriptionAggregate(history);
         try
@@ -122,7 +122,7 @@ public class SubscriptionsController : ControllerBase
                 LatencyMs = sw.ElapsedMilliseconds,
                 RemainingVisits = aggregate.RemainingVisits,
                 Status = aggregate.IsExpired ? "EXPIRED" : "ACTIVE",
-                Message = "Подію миттєво опубліковано в RabbitMQ! Суміжні мікросервіси обробляють її асинхронно."
+                Message = "РџРѕРґС–СЋ РјРёС‚С‚С”РІРѕ РѕРїСѓР±Р»С–РєРѕРІР°РЅРѕ РІ RabbitMQ! РЎСѓРјС–Р¶РЅС– РјС–РєСЂРѕСЃРµСЂРІС–СЃРё РѕР±СЂРѕР±Р»СЏСЋС‚СЊ С—С— Р°СЃРёРЅС…СЂРѕРЅРЅРѕ."
             });
         }
         catch (Exception ex)

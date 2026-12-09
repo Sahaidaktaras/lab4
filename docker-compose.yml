@@ -1,0 +1,78 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: gym-rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=gymuser
+      - RABBITMQ_DEFAULT_PASS=gympass
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - gym-network
+
+  subscription-api:
+    build:
+      context: .
+      dockerfile: GymSportComplex.Producer.API/Dockerfile
+    image: gym-subscription:optimized
+    container_name: gym-subscription-api
+    ports:
+      - "5106:5106"
+    environment:
+      - ASPNETCORE_URLS=http://+:5106
+      - RabbitMqUrl=amqp://gymuser:gympass@rabbitmq:5672/
+      - Services__AccessControlUrl=http://accesscontrol-api:5107
+      - Services__NotificationUrl=http://notification-api:5108
+    restart: on-failure
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - gym-network
+
+  accesscontrol-api:
+    build:
+      context: .
+      dockerfile: GymSportComplex.AccessControl.API/Dockerfile
+    image: gym-accesscontrol:optimized
+    container_name: gym-accesscontrol-api
+    ports:
+      - "5107:5107"
+    environment:
+      - ASPNETCORE_URLS=http://+:5107
+      - RabbitMqUrl=amqp://gymuser:gympass@rabbitmq:5672/
+    restart: on-failure
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - gym-network
+
+  notification-api:
+    build:
+      context: .
+      dockerfile: GymSportComplex.Notification.API/Dockerfile
+    image: gym-notification:optimized
+    container_name: gym-notification-api
+    ports:
+      - "5108:5108"
+    environment:
+      - ASPNETCORE_URLS=http://+:5108
+      - RabbitMqUrl=amqp://gymuser:gympass@rabbitmq:5672/
+    restart: on-failure
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - gym-network
+
+networks:
+  gym-network:
+    driver: bridge

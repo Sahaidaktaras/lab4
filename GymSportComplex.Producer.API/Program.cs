@@ -7,12 +7,12 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHttpClient();
 
-// Реєструємо публікатор подій RabbitMQ
+// Р РµС”СЃС‚СЂСѓС”РјРѕ РїСѓР±Р»С–РєР°С‚РѕСЂ РїРѕРґС–Р№ RabbitMQ
 builder.Services.AddSingleton<RabbitMqPublisher>();
 
 var app = builder.Build();
 
-// Увімкнення статичних файлів для клієнтського UI (wwwroot/index.html)
+// РЈРІС–РјРєРЅРµРЅРЅСЏ СЃС‚Р°С‚РёС‡РЅРёС… С„Р°Р№Р»С–РІ РґР»СЏ РєР»С–С”РЅС‚СЃСЊРєРѕРіРѕ UI (wwwroot/index.html)
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
@@ -22,5 +22,5 @@ app.UseSwaggerUI();
 app.UseAuthorization();
 app.MapControllers();
 
-// Запуск на порту 5106
-app.Run("http://localhost:5106");
+// Р—Р°РїСѓСЃРє РЅР° РїРѕСЂС‚Сѓ 5106
+app.Run(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://localhost:5106");

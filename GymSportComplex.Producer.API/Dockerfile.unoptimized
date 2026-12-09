@@ -1,0 +1,9 @@
+FROM mcr.microsoft.com/dotnet/sdk:9.0
+WORKDIR /src
+COPY . .
+WORKDIR /src/GymSportComplex.Producer.API
+RUN dotnet publish "GymSportComplex.Producer.API.csproj" -c Release -o /app/publish
+WORKDIR /app/publish
+EXPOSE 5106
+ENV ASPNETCORE_URLS=http://+:5106
+ENTRYPOINT ["dotnet", "GymSportComplex.Producer.API.dll"]

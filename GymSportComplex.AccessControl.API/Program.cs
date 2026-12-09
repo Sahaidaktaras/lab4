@@ -6,25 +6,25 @@ using RabbitMQ.Client.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Реєструємо фоновий слухач черги RabbitMQ
+// Р РµС”СЃС‚СЂСѓС”РјРѕ С„РѕРЅРѕРІРёР№ СЃР»СѓС…Р°С‡ С‡РµСЂРіРё RabbitMQ
 builder.Services.AddHostedService<RabbitMqTurnstileWorker>();
 
 var app = builder.Build();
 
-// Синхронний REST-ендпоінт для класичного підходу
+// РЎРёРЅС…СЂРѕРЅРЅРёР№ REST-РµРЅРґРїРѕС–РЅС‚ РґР»СЏ РєР»Р°СЃРёС‡РЅРѕРіРѕ РїС–РґС…РѕРґСѓ
 app.MapPost("/api/turnstile/process-entry", async (TurnstileAccessRequest req) =>
 {
-    await Task.Delay(80); // Імітація роботи апаратного затвора турнікета
+    await Task.Delay(80); // Р†РјС–С‚Р°С†С–СЏ СЂРѕР±РѕС‚Рё Р°РїР°СЂР°С‚РЅРѕРіРѕ Р·Р°С‚РІРѕСЂР° С‚СѓСЂРЅС–РєРµС‚Р°
     if (req.SimulateFailure)
     {
-        throw new InvalidOperationException("Критичний збій апаратного контролера турнікета СКУД!");
+        throw new InvalidOperationException("РљСЂРёС‚РёС‡РЅРёР№ Р·Р±С–Р№ Р°РїР°СЂР°С‚РЅРѕРіРѕ РєРѕРЅС‚СЂРѕР»РµСЂР° С‚СѓСЂРЅС–РєРµС‚Р° РЎРљРЈР”!");
     }
     return Results.Ok(new { GateStatus = "OPENED" });
 });
 
-app.Run("http://localhost:5107");
+app.Run(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://localhost:5107");
 
-// --- Фоновий воркер для Event-Driven хореографії ---
+// --- Р¤РѕРЅРѕРІРёР№ РІРѕСЂРєРµСЂ РґР»СЏ Event-Driven С…РѕСЂРµРѕРіСЂР°С„С–С— ---
 public class RabbitMqTurnstileWorker : BackgroundService
 {
     private readonly IConfiguration _config;
@@ -35,7 +35,7 @@ public class RabbitMqTurnstileWorker : BackgroundService
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Вставте сюди ваш URL із CloudAMQP, якщо конфігурація відрізняється
+        // Р’СЃС‚Р°РІС‚Рµ СЃСЋРґРё РІР°С€ URL С–Р· CloudAMQP, СЏРєС‰Рѕ РєРѕРЅС„С–РіСѓСЂР°С†С–СЏ РІС–РґСЂС–Р·РЅСЏС”С‚СЊСЃСЏ
         var amqpUrl = _config["RabbitMqUrl"] ?? "amqps://aockxmbv:idZSpySBVBflak5yWcWusOTTGTtfR25f@swallow.lmq.cloudamqp.com/aockxmbv";
         var factory = new ConnectionFactory { Uri = new Uri(amqpUrl) };
         
@@ -58,20 +58,20 @@ public class RabbitMqTurnstileWorker : BackgroundService
                 if (evt.SimulateFailure)
                 {
                     Console.ForegroundColor = ConsoleColor.Red;
-                    Console.WriteLine($"[СКУД EVENT ERROR] Помилка обробки події турнікетом для {evt.SubscriptionId}!");
+                    Console.WriteLine($"[РЎРљРЈР” EVENT ERROR] РџРѕРјРёР»РєР° РѕР±СЂРѕР±РєРё РїРѕРґС–С— С‚СѓСЂРЅС–РєРµС‚РѕРј РґР»СЏ {evt.SubscriptionId}!");
                     Console.ResetColor();
                 }
                 else
                 {
                     Console.ForegroundColor = ConsoleColor.Cyan;
-                    Console.WriteLine($"[СКУД EVENT] Турнікет зони {evt.ZoneName} відкрито! Залишок занять: {evt.RemainingVisits}");
+                    Console.WriteLine($"[РЎРљРЈР” EVENT] РўСѓСЂРЅС–РєРµС‚ Р·РѕРЅРё {evt.ZoneName} РІС–РґРєСЂРёС‚Рѕ! Р—Р°Р»РёС€РѕРє Р·Р°РЅСЏС‚СЊ: {evt.RemainingVisits}");
                     Console.ResetColor();
                 }
             }
             else if (ea.RoutingKey == "subscription.expired")
             {
                 Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine($"[СКУД БЛОКУВАННЯ] Абонемент вичерпано. Картку заблоковано: {json}");
+                Console.WriteLine($"[РЎРљРЈР” Р‘Р›РћРљРЈР’РђРќРќРЇ] РђР±РѕРЅРµРјРµРЅС‚ РІРёС‡РµСЂРїР°РЅРѕ. РљР°СЂС‚РєСѓ Р·Р°Р±Р»РѕРєРѕРІР°РЅРѕ: {json}");
                 Console.ResetColor();
             }
 

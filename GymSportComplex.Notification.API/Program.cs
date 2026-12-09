@@ -6,24 +6,24 @@ using RabbitMQ.Client.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Реєструємо фоновий слухач подій сповіщень
+// Р РµС”СЃС‚СЂСѓС”РјРѕ С„РѕРЅРѕРІРёР№ СЃР»СѓС…Р°С‡ РїРѕРґС–Р№ СЃРїРѕРІС–С‰РµРЅСЊ
 builder.Services.AddHostedService<RabbitMqNotificationWorker>();
 
 var app = builder.Build();
 
-// Синхронний REST-ендпоінт для класичного підходу
+// РЎРёРЅС…СЂРѕРЅРЅРёР№ REST-РµРЅРґРїРѕС–РЅС‚ РґР»СЏ РєР»Р°СЃРёС‡РЅРѕРіРѕ РїС–РґС…РѕРґСѓ
 app.MapPost("/api/notifications/send", async (NotificationRequest req) =>
 {
-    await Task.Delay(50); // Імітація роботи шлюзу відправки Push
+    await Task.Delay(50); // Р†РјС–С‚Р°С†С–СЏ СЂРѕР±РѕС‚Рё С€Р»СЋР·Сѓ РІС–РґРїСЂР°РІРєРё Push
     Console.ForegroundColor = ConsoleColor.Yellow;
-    Console.WriteLine($"[PUSH REST] Сповіщення надіслано ({req.Type}): {req.Message}");
+    Console.WriteLine($"[PUSH REST] РЎРїРѕРІС–С‰РµРЅРЅСЏ РЅР°РґС–СЃР»Р°РЅРѕ ({req.Type}): {req.Message}");
     Console.ResetColor();
     return Results.Ok(new { Sent = true });
 });
 
-app.Run("http://localhost:5108");
+app.Run(Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://localhost:5108");
 
-// --- Фоновий воркер для Event-Driven хореографії ---
+// --- Р¤РѕРЅРѕРІРёР№ РІРѕСЂРєРµСЂ РґР»СЏ Event-Driven С…РѕСЂРµРѕРіСЂР°С„С–С— ---
 public class RabbitMqNotificationWorker : BackgroundService
 {
     private readonly IConfiguration _config;
@@ -34,7 +34,7 @@ public class RabbitMqNotificationWorker : BackgroundService
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Вставте сюди ваш URL із CloudAMQP
+        // Р’СЃС‚Р°РІС‚Рµ СЃСЋРґРё РІР°С€ URL С–Р· CloudAMQP
         var amqpUrl = _config["RabbitMqUrl"] ?? "amqps://aockxmbv:idZSpySBVBflak5yWcWusOTTGTtfR25f@swallow.lmq.cloudamqp.com/aockxmbv";
         var factory = new ConnectionFactory { Uri = new Uri(amqpUrl) };
 
@@ -52,7 +52,7 @@ public class RabbitMqNotificationWorker : BackgroundService
             var payload = Encoding.UTF8.GetString(ea.Body.ToArray());
 
             Console.ForegroundColor = ConsoleColor.Magenta;
-            Console.WriteLine($"[PUSH EVENT] Асинхронне сповіщення за подією {ea.RoutingKey}: {payload}");
+            Console.WriteLine($"[PUSH EVENT] РђСЃРёРЅС…СЂРѕРЅРЅРµ СЃРїРѕРІС–С‰РµРЅРЅСЏ Р·Р° РїРѕРґС–С”СЋ {ea.RoutingKey}: {payload}");
             Console.ResetColor();
 
             _channel.BasicAck(ea.DeliveryTag, false);
